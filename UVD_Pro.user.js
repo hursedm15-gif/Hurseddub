@@ -9289,7 +9289,7 @@
       if (this.active < cap) {
         this.active++; this.activeItems.add(item);
         return this.process(original,srcLang,speaker,ts,sourceMs,energy,runId,sourceSeq,sourceStartMs,sourceEndMs,item,meta)
-          .catch(e => log('error','pipeline: '+(e&&e.message?e.message:e)))
+          .catch(e => { resolveSourceSeq(sourceSeq, true); advanceCompletedSources(); log('error','pipeline: '+(e&&e.message?e.message:e)); })
           .finally(() => { this.active--; this.activeItems.delete(item); this.pump(); });
       }
       // Keep only a tiny live backlog. Old speech is less useful than current speech.
@@ -9305,13 +9305,14 @@
         if (x.runId !== ENGINE_RUN_ID || !Engine.on) continue;
         this.active++; this.activeItems.add(x);
         this.process(x.original,x.srcLang,x.speaker,x.ts,x.sourceMs,x.energy,x.runId,x.sourceSeq,x.sourceStartMs,x.sourceEndMs,x,x.meta)
-          .catch(e => log('error','pipeline: '+(e&&e.message?e.message:e)))
+          .catch(e => { resolveSourceSeq(x.sourceSeq, true); advanceCompletedSources(); log('error','pipeline: '+(e&&e.message?e.message:e)); })
           .finally(() => { this.active--; this.activeItems.delete(x); this.pump(); });
       }
     },
 
     async process(original, srcLang, speaker, ts, sourceMs, energy, runId, sourceSeq, sourceStartMs, sourceEndMs, meta, spkMeta) {
-      if (!original || !Engine.on || runId !== ENGINE_RUN_ID) return;
+      if (!original) { resolveSourceSeq(sourceSeq, true); advanceCompletedSources(); return; }
+      if (!Engine.on || runId !== ENGINE_RUN_ID) { resolveSourceSeq(sourceSeq, true); advanceCompletedSources(); return; }
       if (!sequenceAccept(original, ts)) { resolveSourceSeq(sourceSeq, true); Q.metrics.droppedSegments++; return; }
       Q.metrics.committedSegments++;
       noteReplicaDensity(original);
@@ -9707,6 +9708,7 @@
   function pruneStaleQueue() {
     // v47: lossless default. Never discard valid dialogue to chase the live edge;
     // users can explicitly re-enable catch-up dropping in advanced settings.
+    // A failed pipeline source must be resolved by its caller, or strict-order playback can stall.
     // v46.1.5 live-edge reset: at >12s drift drop everything older than 8s
     // from Q.items AND TimedScheduler.pending AND Pipeline.pending (the old
     // version only cleaned Q.items, but ready lines had already moved to
