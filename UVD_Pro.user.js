@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Universal Voice Dubber Pro
 // @namespace    https://github.com/hursedm15-gif/Hurseddub/
-// @version      47.0.0
-// @updateURL    https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
-// @downloadURL  https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
+// @version      47.1.0
+// @updateURL    https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/uvd-47-persistent-cinema/UVD_Pro.user.js
+// @downloadURL  https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/uvd-47-persistent-cinema/UVD_Pro.user.js
 // @description  v47.0: persistent pre-dub cache tuning and lossless live backlog; retain prepared film dialogue across reloads.
 // @author       uvd
 // @match        http://*/*
@@ -67,7 +67,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '47.0.0';
+  const VERSION = '47.1.0';
   // v33.0.0: REAL realtime audio engine hardening. Adds explicit startup diagnostics, adaptive queue telemetry,
   // v35 lossless ordered realtime pipeline: preserves valid speech under temporary provider/backlog pressure. No mock/fake providers.
   const IS_TOP = (function () { try { return window.top === window.self; } catch (e) { return false; } })();
@@ -7289,7 +7289,7 @@
 
   const TTSCache = {
     map: new Map(),
-    key(o) { return hash([o.provider, o.model || '', o.voice || '', o.lang, o.gender, o.rate, o.pitch, o.text, o.style || ''].join('\u0001')); },
+    key(o) { return hash([o.provider, o.model || '', o.voice || '', o.lang, o.gender, o.rate, o.pitch, o.gain, o.text, o.style || ''].join('\u0001')); },
     get(k) { if (!S.ttsCacheOn) return null; const v = this.map.get(k); if (v) { this.map.delete(k); this.map.set(k, v); } return v || null; },
     put(k, v) {
       if (!S.ttsCacheOn) return;
@@ -8944,12 +8944,21 @@
       const voice = provider === 'deepgramtts' ? (S.deepgramTtsModel || '')
         : provider === 'elevenlabs' ? (S.elevenSelectedVoice || S.elevenVoice || '')
         : provider === 'geminitts' ? (S.geminiTtsVoice || '')
-        : provider === 'cartesia' ? (S.cartesiaSelectedVoice || S.cartesiaVoice || '') : '';
-      return { provider, voice };
+        : provider === 'cartesia' ? (S.cartesiaSelectedVoice || S.cartesiaVoice || '')
+        : provider === 'ttsmp3' ? (S.ttsmp3Voice || '') : '';
+      const model = provider === 'elevenlabs' ? pickElevenModel()
+        : provider === 'cartesia' ? (S.cartesiaModel || '')
+        : provider === 'geminitts' ? (S.geminiTtsModel || '')
+        : provider === 'openai' ? (S.openaiTtsModel || '')
+        : provider === 'customtts' ? (S.customTtsModel || '')
+        : provider === 'local' ? (S.localTtsModel || '')
+        : provider;
+      return { provider, voice, model };
     },
     cacheKeyFor(cue) {
       const pv = this.providerVoiceKey();
-      return PreDubCache.key(this.videoId, S.targetLang, pv.provider, pv.voice) + '|' + cue.startMs;
+      const settings = hash([this.sourceLang || '', S.targetLang || '', S.ttsRate, S.ttsPitch, S.ttsGain, S.ttsNaturalize, S.prosodyOn, S.prosodyIntensity, S.tjVoiceMode, S.faNormalizeOn].join('|'));
+      return PreDubCache.key(this.videoId, S.targetLang, pv.provider, pv.voice) + '|' + (pv.model || '') + '|' + settings + '|' + (this.sourceLang || '') + '|' + cue.startMs;
     },
     cuesFromTextTracks() {
       // Real cues only: textTracks that the page itself loaded (mode showing/
