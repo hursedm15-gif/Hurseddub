@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Universal Voice Dubber Pro
 // @namespace    https://github.com/hursedm15-gif/Hurseddub/
-// @version      46.4.1
+// @version      46.5.0
 // @updateURL    https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
 // @downloadURL  https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
-// @description  v46: modern tabbed mobile menu, model picker by your API keys (STT/translation/TTS), fixed NVIDIA/OpenRouter catalogs, TTS fallback and playback; timed cinema dubbing with original-audio ducking.
+// @description  v46.5: Tajik Dushanbe TTS prosody and text preparation; all existing providers and dubbing features retained.
 // @author       uvd
 // @match        http://*/*
 // @match        https://*/*
@@ -4715,8 +4715,12 @@
     if (lang === 'fa' && S.faNormalizeOn) t = faNormalize(t);
     if (lang === 'fa') t = t.replace(/\d+/g, m => faNumWords(parseInt(m, 10)));
     if (lang === 'tg') {
-      t = t.replace(/(\d+(?:[.,]\d+)?)\s*%/g, (m, n) => tjNum(parseInt(n, 10)) + ' фоиз');
-      t = t.replace(/\b\d{1,6}\b/g, m => tjNum(parseInt(m, 10)));
+      // Convert whole-number quantities and percentages, while preserving
+      // decimals and the original Tajik Cyrillic spelling.
+      t = t.replace(/(\\d+)\\s*%/g, (m, n) => tjNum(parseInt(n, 10)) + ' фоиз');
+      t = t.replace(/(^|[^\\d.,])(\\d{1,6})(?=$|[^\\d.,])/g, (m, pre, n) => pre + tjNum(parseInt(n, 10)));
+      t = t.replace(/\\s*([,;:!?…])\\s*/g, '$1 ').replace(/\\s*\\.\\s*/g, '. ');
+      t = t.replace(/([.!?…])\\s*([А-ЯҒӢҚӮҲҶ])/g, '$1 $2');
     }
     if (lang === 'ru') {
       if (S.ruFixYo) t = t.replace(/\p{L}+/gu, w => { const l = w.toLowerCase(); return RU_YO[l] ? (w[0] === w[0].toUpperCase() ? RU_YO[l][0].toUpperCase() + RU_YO[l].slice(1) : RU_YO[l]) : w; });
@@ -6419,6 +6423,14 @@
     if (profile === 'cinematic') mood = 'Calm, intimate studio voice-over film dubbing (MVO style). Close-mic warm adult voice, restrained natural emotion, measured pace, subtle pauses at commas, clear diction, never announcer tone, never rushed.';
     if (profile === 'natural') mood = 'Casual spoken conversation, slight imperfections allowed, not theatrical.';
     if (profile === 'fast') mood = 'Clear, slightly brisk speech, still natural.';
+    // Tajik (tg-TJ): preserve Tajik Cyrillic and target Dushanbe-oriented
+    // pronunciation. Never rewrite Tajik letters into Russian approximations.
+    if (normLang(lang) === 'tg') {
+      const tjBase = 'Speak fluent Tajik in Cyrillic with a natural Dushanbe urban accent, Tajik-native phonology and authentic Tajik vowel/consonant distinctions. Preserve ғ, қ, ҳ, ҷ, ӣ and ӯ exactly; do not pronounce the text as Russian, Persian or Uzbek. Use natural Tajik word stress, connected speech and conversational rhythm. Do not add words, translate, paraphrase or read punctuation aloud.';
+      if (profile === 'cinematic') mood += ' ' + tjBase + ' Deliver polished Tajik film dubbing: warm, controlled, expressive but restrained, with deliberate phrase-level pauses and smooth breath groups.';
+      else if (profile === 'natural') mood += ' ' + tjBase + ' Sound like a real adult speaker from Dushanbe talking naturally: relaxed, warm, lightly varied intonation, subtle timing imperfections, no theatrical announcer delivery.';
+      else mood += ' ' + tjBase + ' Keep a clear, warm, human delivery with moderate pace and natural phrase-level intonation.';
+    }
     if (gender === 'male') mood += ' Male voice.';
     else mood += ' Female voice.';
     if (S.energyStyleOn && energy) {
