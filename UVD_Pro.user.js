@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Universal Voice Dubber Pro
 // @namespace    https://github.com/hursedm15-gif/Hurseddub/
-// @version      46.6.0
+// @version      47.0.0
 // @updateURL    https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
 // @downloadURL  https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
-// @description  v46.6: reduce live dubbing delay; skip invalid browser-only TTS routes; restore Deepgram streaming fallback for Tajik, Turkish and Hindi.
+// @description  v47.0: persistent pre-dub cache tuning and lossless live backlog; retain prepared film dialogue across reloads.
 // @author       uvd
 // @match        http://*/*
 // @match        https://*/*
@@ -67,7 +67,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '46.6.0';
+  const VERSION = '47.0.0';
   // v33.0.0: REAL realtime audio engine hardening. Adds explicit startup diagnostics, adaptive queue telemetry,
   // v35 lossless ordered realtime pipeline: preserves valid speech under temporary provider/backlog pressure. No mock/fake providers.
   const IS_TOP = (function () { try { return window.top === window.self; } catch (e) { return false; } })();
@@ -408,11 +408,11 @@
     ttsFallback: true,
     ttsStrictSelected: false,
     preDubOn: true,
-    preDubLookaheadMs: 120000,
+    preDubLookaheadMs: 300000,
     preDubBatchChars: 600,
     preDubConcurrency: 3,
-    preDubCacheTtlDays: 14,
-    preDubCacheMaxMb: 200,
+    preDubCacheTtlDays: 30,
+    preDubCacheMaxMb: 1024,
     ttsProviderLast: '',
     ttsLastError: '',
     prefetchOn: true,
@@ -526,7 +526,7 @@
     trLatencyMs: {},
     showVideoButton: true,
     sttProviderManual: false,
-    catchUpOn: true,
+    catchUpOn: false,
     catalogCacheMeta: {},
     panelTab: 'dub',
     ditfaModel: '',
@@ -9705,6 +9705,8 @@
     return cur - target;
   }
   function pruneStaleQueue() {
+    // v47: lossless default. Never discard valid dialogue to chase the live edge;
+    // users can explicitly re-enable catch-up dropping in advanced settings.
     // v46.1.5 live-edge reset: at >12s drift drop everything older than 8s
     // from Q.items AND TimedScheduler.pending AND Pipeline.pending (the old
     // version only cleaned Q.items, but ready lines had already moved to
