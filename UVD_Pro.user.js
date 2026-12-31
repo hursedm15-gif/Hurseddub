@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Universal Voice Dubber Pro
 // @namespace    https://github.com/hursedm15-gif/Hurseddub/
-// @version      46.5.0
+// @version      46.6.0
 // @updateURL    https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
 // @downloadURL  https://raw.githubusercontent.com/hursedm15-gif/Hurseddub/main/UVD_Pro.user.js
-// @description  v46.5: Tajik Dushanbe TTS prosody and text preparation; all existing providers and dubbing features retained.
+// @description  v46.6: reduce live dubbing delay; skip invalid browser-only TTS routes; restore Deepgram streaming fallback for Tajik, Turkish and Hindi.
 // @author       uvd
 // @match        http://*/*
 // @match        https://*/*
@@ -67,7 +67,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '46.4.0';
+  const VERSION = '46.6.0';
   // v33.0.0: REAL realtime audio engine hardening. Adds explicit startup diagnostics, adaptive queue telemetry,
   // v35 lossless ordered realtime pipeline: preserves valid speech under temporary provider/backlog pressure. No mock/fake providers.
   const IS_TOP = (function () { try { return window.top === window.self; } catch (e) { return false; } })();
@@ -6331,12 +6331,18 @@
     const order = code === 'ru'
       ? ['deepgramtts', 'geminitts', 'elevenlabs', 'cartesia', 'ttsforfree', 'groktts', 'ttsmp3', 'browser']
       : code === 'fa'
-      // Iranian: Gemini -> Ditfa (key) -> ElevenLabs v3 -> HeyGen -> MMS -> browser. Deepgram never.
-      ? ['geminitts', 'ditfa', 'elevenlabs', 'heygen', 'ttsforfree', 'ttsmp3', 'mms', 'browser'] // v46.3.1 free reserves after keyed: TTS For Free (his key) -> ttsmp3 Zeina no-key -> MMS local
+      // Iranian: Gemini -> Ditfa -> ElevenLabs -> HeyGen -> MMS; Deepgram is excluded.
+      ? ['geminitts', 'ditfa', 'elevenlabs', 'heygen', 'ttsforfree', 'ttsmp3', 'mms', 'browser']
       : code === 'tg'
-      // v46.3.2: Tajik puts Gemini Flash TTS first for native Tajik Cyrillic
-      // (ғ, ӣ, қ, ӯ, ҳ, ҷ) and natural dubbing prosody; Deepgram/Giggy/Saidzoda stay as reserves.
-      ? ['geminitts', 'giggy', 'saidzoda', 'deepgramtts', 'ttsforfree', 'mms', 'ttsmp3', 'browser'] // v46.3.3 native Tajik before RU Deepgram
+      // Tajik: keep native-language providers out of automatic browser calls
+      // until their current API contracts are satisfied. Giggy returns 403
+      // browser_token_required; Saidzoda's old payload returns 400 missing
+      // lang/model/text. Do not burn time on known-invalid requests.
+      // Gemini remains first; Deepgram is the fast streaming fallback (its
+      // Russian voice is not a native Tajik voice, so diagnostics say so).
+      ? ['geminitts', 'deepgramtts', 'ttsforfree', 'mms', 'ttsmp3', 'browser']
+      // Turkish and Hindi: Deepgram Flux supports both; it can stream as soon
+      // as earlier providers enter cooldown, avoiding slow buffered fallback.
       : ['geminitts', 'deepgramtts', 'elevenlabs', 'cartesia', 'ttsforfree', 'assemblyai', 'groktts', 'ttsmp3', 'browser'];
     const ok = [];
     // Rate-limited providers are skipped for this line; after cooldown the
@@ -7609,14 +7615,11 @@
       return { buf:r.buf, provider:p, voice:'default', model:model };
     }
     if (p === 'saidzoda') {
-      if (!S.saidzodaKey) throw new Error('tts/saidzoda: ключ не введён (вкладка «Ключи»)');
-      const r = await http({ method:'POST', url:'https://api.ai.saidzoda.com/api/v1/tts',
-        data: JSON.stringify({ input: text.slice(0, 4000), voice: voice || 'default' }),
-        headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + S.saidzodaKey, Accept:'audio/mpeg' }, binary:true, timeout:45000 });
-      checkStatus(r, 'tts/saidzoda');
-      if (!r.buf || r.buf.byteLength < 500) throw new Error('tts/saidzoda: пустое аудио');
-      VoiceSession.remember(speaker, 'saidzoda', voice, gender);
-      return { buf:r.buf, provider:p, voice:voice, model:'saidzoda-voice-ca' };
+      // The old {input,voice} payload is invalid: API responds that lang,
+      // model and text are required. Do not guess a model identifier or
+      // silently send another malformed request. Keep manual selection
+      // available only after a future verified API-contract integration.
+      throw errObj('SAIDZODA_API_CONTRACT', 'Saidzoda TTS: текущий API требует lang, model и text; интеграция ожидает подтверждённый model ID и контракт. Провайдер временно отключён в этом клиентском релизе.');
     }
     if (p === 'mms') {
       const buf = await mmsSynthesize(text, normLang(lang));
